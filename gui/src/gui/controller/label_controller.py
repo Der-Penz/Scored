@@ -28,8 +28,9 @@ class LabelController(BaseController):
 
     The panel shows a single sample per screen: an existing ``annotation.json``
     next to the image is loaded, an image without one starts unlabeled. Clicks
-    work like in the game panel, except that a frame may hold any number of
-    darts, so a new dart is added once every dart on screen is labeled.
+    work like in the game panel, but labeling is capped at the darts already
+    listed in the sample's annotation JSON, even when those darts have no
+    keypoints yet.
 
     The labels are written next to the image when the user leaves it, presses
     Save, opens another folder or switches back to the game. In a read-only
@@ -41,7 +42,7 @@ class LabelController(BaseController):
         super().__init__(view, model, event_channel)
 
         self.session = LabelSession(read_only=model.config.read_only)
-        self.editor = AnnotationEditor(allow_new_darts=True)
+        self.editor = AnnotationEditor(allow_new_darts=False)
         self._current_image: np.ndarray | None = None
         self._keys_bound = False
         self._scan_results: queue.Queue[

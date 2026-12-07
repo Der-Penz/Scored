@@ -5,7 +5,7 @@ import ttkbootstrap as ttk
 
 from gui.events.event_channel import EventChannel
 from gui.model.args import AppMode
-from gui.model.layout import Layout, Panel, Placement, load_layout
+from gui.model.layout import Layout, Panel, Placement, default_layout, load_layout
 from gui.view.annotation.annotation_view import AnnotationView
 from gui.view.game.dartgame_view import DartGameView
 from gui.view.misc.dartboard_view import DartboardView
@@ -47,7 +47,7 @@ class AppView(ttk.Frame):
 
         self.pack(fill="both", expand=True)
 
-        layout = load_layout(mode)
+        layout = default_layout(mode) if mode is AppMode.LABEL else load_layout(mode)
         if mode is AppMode.GAME:
             layout = layout.with_placement(Panel.ANNOTATION, Placement.HIDDEN)
         self.panel_manager = PanelManager(

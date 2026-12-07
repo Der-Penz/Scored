@@ -247,7 +247,11 @@ class AnnotationEditor:
 
         rows: list[tuple[str, str, str, str, str]] = []
         for index, entry in enumerate(annotation.throws):
-            score = entry.throw_data.short_label if entry.throw_data is not None else "—"
+            score = (
+                f"{entry.throw_data.short_label} ({entry.throw_data.score})"
+                if entry.throw_data is not None
+                else "—"
+            )
             if entry.keypoints is None:
                 rows.append((str(index + 1), score, "—", "—", "—"))
                 continue

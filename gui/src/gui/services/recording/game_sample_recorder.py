@@ -17,7 +17,7 @@ from scored_lib.game.player import Player
 
 
 class GameSampleRecorder:
-    """Persist one frame and score annotation for each recorded game throw."""
+    """Persist each frame with the scores of all darts thrown so far that round."""
 
     def __init__(self) -> None:
         self._frame: np.ndarray | None = None
@@ -105,11 +105,20 @@ class GameSampleRecorder:
             return "No recording leg is available; sample skipped."
 
         result = event.result
+        round_results = (
+            self._game.leg_for(event.player).rounds[result.round - 1]
+            if self._game is not None
+            else (result,)
+        )
         annotation = ImageAnnotation(
             round=result.round,
             throw=result.throw,
             is_bust=result.bust,
-            throws=[AnnotatedThrow(throw_data=result.dart_throw)],
+            throws=[
+                AnnotatedThrow(throw_data=throw_result.dart_throw)
+                for throw_result in round_results[: result.throw]
+                if throw_result is not None
+            ],
         )
         try:
             handler.save(annotation, frame)
@@ -122,13 +131,49 @@ class GameSampleRecorder:
     def edit_throw(self, event: ThrowEdited) -> None:
         key = (event.player.id, event.result.round, event.result.throw)
         handler = self._samples.get(key)
-        if handler is None or not handler.exists(event.result.round, event.result.throw):
+        if (
+            handler is None
+            or self._game is None
+            or not handler.exists(event.result.round, event.result.throw)
+        ):
             return
-        sample = handler.read(event.result.round, event.result.throw)
-        annotation = sample.annotation
-        annotation.is_bust = event.result.bust
-        annotation.throws = [AnnotatedThrow(throw_data=event.result.dart_throw)]
-        write_sample(handler.sample_directory(event.result.round, event.result.throw), annotation)
+
+        round_results = self._game.leg_for(event.player).rounds[event.result.round - 1]
+        for (player_id, round_number, sample_throw), sample_handler in self._samples.items():
+            if (
+                player_id != event.player.id
+                or round_number != event.result.round
+                or sample_throw < event.result.throw
+                or not sample_handler.exists(round_number, sample_throw)
+            ):
+                continue
+
+            annotation = sample_handler.read(round_number, sample_throw).annotation
+            keypoints_by_throw = {
+                index + 1: entry.keypoints for index, entry in enumerate(annotation.throws)
+            }
+            if len(annotation.throws) == 1 and sample_throw > 1:
+                keypoints_by_throw = {sample_throw: annotation.throws[0].keypoints}
+
+            annotation.throws = [
+                AnnotatedThrow(
+                    throw_data=throw_result.dart_throw,
+                    keypoints=keypoints_by_throw.get(throw_result.throw),
+                )
+                for throw_result in round_results[:sample_throw]
+                if throw_result is not None
+            ]
+            sample_result = next(
+                (
+                    throw_result
+                    for throw_result in round_results
+                    if throw_result is not None and throw_result.throw == sample_throw
+                ),
+                None,
+            )
+            if sample_result is not None:
+                annotation.is_bust = sample_result.bust
+            write_sample(sample_handler.sample_directory(round_number, sample_throw), annotation)
 
     def remove_throw(self, event: ThrowRemoved) -> None:
         key = (event.player.id, event.round, event.throw)

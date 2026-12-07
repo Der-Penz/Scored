@@ -14,7 +14,7 @@ from gui.view.drawing.dartboard import DART_COLORS
 THROWS = (1, 2, 3)
 
 INDEX_COLUMN = {"text": "Dart", "anchor": "center", "width": 60, "stretch": False}
-SCORE_COLUMN = {"text": "Score", "anchor": "center", "width": 70, "stretch": False}
+SCORE_COLUMN = {"text": "Score", "anchor": "center", "width": 100, "stretch": False}
 TIP_COLUMN = {"text": "Tip", "anchor": "center", "stretch": True}
 FLIGHT_COLUMN = {"text": "Flight", "anchor": "center", "stretch": True}
 SOURCE_COLUMN = {"text": "Source", "anchor": "center", "width": 80, "stretch": False}
