@@ -37,6 +37,8 @@ ZOOM_STEP = 1.25
 
 ZOOM_BADGE_TAG = "zoom_badge"
 ZOOM_BADGE_FONT = ("Arial", 10, "bold")
+RESIZE_PREVIEW_INTERVAL_MS = 30
+RESIZE_SETTLE_INTERVAL_MS = 120
 
 
 @dataclass(frozen=True, slots=True)
@@ -108,6 +110,8 @@ class AnnotationCanvas(ttk.Frame):
         self._crop: tuple[int, int, int, int] = (0, 0, 0, 0)
         self._pan_start: tuple[float, float] | None = None
         self._pan_center: tuple[float, float] = (0.5, 0.5)
+        self._resize_preview_after_id: str | None = None
+        self._resize_final_after_id: str | None = None
 
         self.canvas.bind("<Configure>", self._on_resize)
         self.canvas.bind("<MouseWheel>", self._on_mousewheel)
@@ -295,12 +299,28 @@ class AnnotationCanvas(ttk.Frame):
         self.canvas.configure(cursor="")
 
     def _on_resize(self, event: tk.Event) -> None:
-        """Rescale the frame, but only when the canvas really changed size."""
+        """Coalesce resize events and use a quick preview while resizing."""
         if self._drawn_size == (event.width, event.height):
             return
+        if self._resize_preview_after_id is None:
+            self._resize_preview_after_id = self.after(
+                RESIZE_PREVIEW_INTERVAL_MS, self._redraw_resize_preview
+            )
+        if self._resize_final_after_id is not None:
+            self.after_cancel(self._resize_final_after_id)
+        self._resize_final_after_id = self.after(
+            RESIZE_SETTLE_INTERVAL_MS, self._redraw_resize_final
+        )
+
+    def _redraw_resize_preview(self) -> None:
+        self._resize_preview_after_id = None
+        self._redraw(Image.Resampling.BILINEAR)
+
+    def _redraw_resize_final(self) -> None:
+        self._resize_final_after_id = None
         self._redraw()
 
-    def _redraw(self) -> None:
+    def _redraw(self, resample: Image.Resampling = Image.Resampling.LANCZOS) -> None:
         """Fit the frame (and the zoomed view) into the current canvas size."""
         self.canvas.delete("all")
         self._photo = None
@@ -336,7 +356,7 @@ class AnnotationCanvas(ttk.Frame):
         self._display_size = display
 
         source = self._image.crop(crop)
-        resized = source.resize(display, Image.Resampling.LANCZOS)
+        resized = source.resize(display, resample)
         self._photo = ImageTk.PhotoImage(resized)
         self.canvas.create_image(*self._origin, image=self._photo, anchor="nw", tag=IMAGE_TAG)
         self._draw_points()

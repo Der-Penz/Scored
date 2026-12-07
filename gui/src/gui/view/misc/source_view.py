@@ -36,7 +36,7 @@ class SourceView(ttk.Frame, DartboardProtocol):
             return
 
         image = pil_image.copy()
-        image.thumbnail((width, height), Image.Resampling.LANCZOS)
+        image.thumbnail((width, height), Image.Resampling.BILINEAR)
 
         self._photo_image = ImageTk.PhotoImage(image)
         self.image_label.config(image=self._photo_image)

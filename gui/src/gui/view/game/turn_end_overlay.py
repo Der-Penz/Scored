@@ -7,6 +7,7 @@ import ttkbootstrap as ttk
 DIM_FILL = "#000000"
 DIM_ALPHA = 0.5
 NEXT_STYLE = "TurnEnd.Next.TButton"
+RESIZE_REDRAW_INTERVAL_MS = 30
 
 
 class TurnEndOverlay(ttk.Frame):
@@ -26,6 +27,7 @@ class TurnEndOverlay(ttk.Frame):
         self._background_photo = None
         self._rect_id = None
         self._image_id = None
+        self._resize_after_id: str | None = None
 
         self.canvas = tk.Canvas(self, highlightthickness=0, bg="black")
         self.canvas.place(relx=0, rely=0, relwidth=1, relheight=1)
@@ -91,6 +93,11 @@ class TurnEndOverlay(ttk.Frame):
             widget.unbind("<Escape>")
 
     def _on_canvas_resize(self, _event: tk.Event) -> None:
+        if self._resize_after_id is None:
+            self._resize_after_id = self.after(RESIZE_REDRAW_INTERVAL_MS, self._redraw_after_resize)
+
+    def _redraw_after_resize(self) -> None:
+        self._resize_after_id = None
         self._redraw_background()
 
     def _capture_background(self) -> None:

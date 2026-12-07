@@ -20,6 +20,7 @@ DART_TAG = "dart_marker"
 BOTTOM_Y_NORMALIZED = 0.92
 DART_RADIUS = 10
 CANVAS_REQUEST_HEIGHT = 160
+RESIZE_REDRAW_INTERVAL_MS = 30
 
 DragReleaseCallback = Callable[[int, Position], None]
 
@@ -44,6 +45,7 @@ class DartboardView(tk.Frame, DartboardProtocol):
 
         self._dragged: tuple[int, str] | None = None
         self._drag_last: tuple[float, float] = (0.0, 0.0)
+        self._resize_after_id: str | None = None
 
         self.canvas.bind("<Configure>", self._on_canvas_resize)
         self.canvas.bind("<ButtonPress-1>", self._on_press)
@@ -61,7 +63,11 @@ class DartboardView(tk.Frame, DartboardProtocol):
         self._on_board_click = callback
 
     def _on_canvas_resize(self, _event: tk.Event) -> None:
+        if self._resize_after_id is None:
+            self._resize_after_id = self.after(RESIZE_REDRAW_INTERVAL_MS, self._redraw_after_resize)
 
+    def _redraw_after_resize(self) -> None:
+        self._resize_after_id = None
         self.redraw()
         if self._on_resize is not None:
             self._on_resize()

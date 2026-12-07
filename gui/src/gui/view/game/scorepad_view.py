@@ -10,6 +10,7 @@ class ScorepadView(ttk.Frame):
 
     def __init__(self, master: tk.Misc):
         super().__init__(master, style="Card.TFrame")
+        self._highlighted_multiplier: Multiplier | None = None
         self._create_widgets()
         self.turn_overlay = TurnEndOverlay(self)
 
@@ -40,15 +41,26 @@ class ScorepadView(ttk.Frame):
 
     def _prefix_number_btns(self, prefix: str) -> None:
         for number, button in self.number_buttons.items():
-            button.config(text=f"{prefix}{number}")
+            text = f"{prefix}{number}"
+            if button.cget("text") != text:
+                button.config(text=text)
 
     def highlight_multiplier(self, multiplier: Multiplier) -> None:
-        self.double_btn.config(
-            bootstyle="secondary" if multiplier == Multiplier.DOUBLE else "ghost"
-        )
-        self.triple_btn.config(
-            bootstyle="secondary" if multiplier == Multiplier.TRIPLE else "ghost"
-        )
+        previous = self._highlighted_multiplier
+        if previous == multiplier:
+            return
+
+        if previous == Multiplier.DOUBLE:
+            self.double_btn.config(bootstyle="ghost")
+        elif previous == Multiplier.TRIPLE:
+            self.triple_btn.config(bootstyle="ghost")
+
+        if multiplier == Multiplier.DOUBLE:
+            self.double_btn.config(bootstyle="secondary")
+        elif multiplier == Multiplier.TRIPLE:
+            self.triple_btn.config(bootstyle="secondary")
+
+        self._highlighted_multiplier = multiplier
         prefix = {
             Multiplier.DOUBLE: "D",
             Multiplier.TRIPLE: "T",
