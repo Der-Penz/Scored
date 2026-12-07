@@ -47,7 +47,7 @@ class PlayerController(BaseController):
         self._sync_scores()
 
     def _on_turn_changed(self, _event: TurnChanged) -> None:
-        game = self._model.game
+        game = self._model.game_session.game
         if game is not None:
             self.player_view.set_current(game.current_player)
 
@@ -61,7 +61,7 @@ class PlayerController(BaseController):
         self._sync_scores()
 
     def _sync_scores(self) -> None:
-        game = self._model.game
+        game = self._model.game_session.game
         if game is None:
             return
         for player in self._model.players:

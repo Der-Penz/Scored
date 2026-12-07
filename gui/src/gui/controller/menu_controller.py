@@ -5,7 +5,6 @@ from gui.events.event_types import (
     GameEnded,
     GameStarted,
     GameStateChanged,
-    ModeChanged,
     TurnChanged,
 )
 from gui.model.args import AppMode
@@ -27,26 +26,22 @@ class MenuController(BaseController):
         self._event_channel.subscribe(GameStateChanged, lambda _: self.set_normal_status())
         self._event_channel.subscribe(TurnChanged, lambda _: self.set_normal_status())
         self._event_channel.subscribe(GameEnded, lambda _: self.on_game_ended())
-        self._event_channel.subscribe(ModeChanged, self._on_mode_changed)
 
     def on_game_ended(self) -> None:
-        assert self._model.game is not None, "GameEnded event received but no game is active"
-        assert self._model.game.winner is not None, "GameEnded event received but no winner is set"
-        self.set_status(
-            f"{self._model.game.winner.name} finished the game! Waiting for new game to start..."
-        )
+        game = self._model.game_session.game
+        if game is None or game.winner is None:
+            self.set_status("Game finished. Waiting for a new game to start...")
+            return
+        self.set_status(f"{game.winner.name} finished the game! Waiting for new game to start...")
 
     def start(self) -> None:
         self._refresh_mode_status(self._model.mode)
-
-    def _on_mode_changed(self, event: ModeChanged) -> None:
-        self._refresh_mode_status(event.mode)
 
     def _refresh_mode_status(self, mode: AppMode) -> None:
         """Show what the app is doing in *mode* in the menu bar."""
         if mode is AppMode.LABEL:
             self.set_status("Label mode")
-        elif self._model.game is None:
+        elif self._model.game_session.game is None:
             self.set_status("Scored")
         else:
             self.set_normal_status()
@@ -55,16 +50,16 @@ class MenuController(BaseController):
         self.status_label.config(text=msg)
 
     def set_normal_status(self) -> None:
-        assert self._model.game is not None, "GameEnded event received but no game is active"
+        game = self._model.game_session.game
+        if game is None:
+            self.set_status("Scored")
+            return
 
-        round = (
-            f"Round: {self._model.game.current_leg.round} |"
-            f"Throw: {self._model.game.current_leg.throw}"
-        )
+        round = f"Round: {game.current_leg.round} |Throw: {game.current_leg.throw}"
         rule = (
-            f"Opening: {self._model.game.start_rule.value} |"
-            f"Finish: {self._model.game.finish_rule.value} |"
-            f"Starting: {self._model.game.starting_score}"
+            f"Opening: {game.start_rule.value} |"
+            f"Finish: {game.finish_rule.value} |"
+            f"Starting: {game.starting_score}"
         )
         msg = f"{rule} | {round}"
         self.status_label.config(text=msg)

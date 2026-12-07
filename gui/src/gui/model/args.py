@@ -37,8 +37,8 @@ class AppConfig:
     data_dir: Path | None = field(
         default=None,
         metadata={
-            "help": "Enable data collection and store annotated data in this directory "
-            "during game sessions. Leave unset to start with data collection disabled."
+            "help": "Record game frames and score metadata in this directory. Leave unset "
+            "to start with recording disabled."
         },
     )
     label_dir: Path | None = field(

@@ -8,36 +8,33 @@ from scored_lib.dart.dart_throw import DartThrow
 from scored_lib.game.dart_leg import ThrowResult
 from scored_lib.game.player import Player
 
-from gui.model.args import AppMode
 from gui.model.layout import Panel
 
 
 @dataclass(frozen=True)
 class DartThrowEvent:
-    """Carries a new dart throw that should be registered (see AppModel.game)."""
+    """Carries a new dart throw that should be registered."""
 
     throw: DartThrow
 
 
 @dataclass(frozen=True)
 class PlayerAdded:
-    """Carries the player that was added to AppModel.players."""
+    """Carries the player that was added to the player list."""
 
     player: Player
 
 
 @dataclass(frozen=True)
 class PlayerRemoved:
-    """Carries the player that was removed from AppModel.players."""
+    """Carries the player that was removed from the player list."""
 
     player: Player
 
 
 @dataclass(frozen=True)
 class GameStateChanged:
-    """
-    Notification that the game state changed and views should redraw.
-    """
+    """Notification that the game state changed and views should redraw."""
 
 
 @dataclass(frozen=True)
@@ -59,9 +56,7 @@ class ThrowEdited:
 
 @dataclass(frozen=True)
 class ThrowRemoved:
-    """
-    Notification that a registered throw was removed again.
-    """
+    """Notification that a registered throw was removed again."""
 
     player: Player
     dart_throw: DartThrow
@@ -71,7 +66,7 @@ class ThrowRemoved:
 
 @dataclass(frozen=True)
 class TurnChanged:
-    """Notification that the current player changed (see AppModel.game)."""
+    """Notification that the current player changed."""
 
 
 @dataclass(frozen=True)
@@ -81,12 +76,12 @@ class UndoRequested:
 
 @dataclass(frozen=True)
 class GameStarted:
-    """Notification that a new game was started (see AppModel.game)."""
+    """Notification that a new game was started."""
 
 
 @dataclass(frozen=True)
 class GameEnded:
-    """Notification that the current game ended (see AppModel.game)."""
+    """Notification that the current game ended."""
 
 
 @dataclass(frozen=True)
@@ -97,39 +92,23 @@ class FrameCapturedEvent:
 
 
 @dataclass(frozen=True)
-class DataCollectionChanged:
-    """Notification that data collection was enabled or disabled.
-
-    The collection is enabled exactly when a directory to store the collected
-    data in is set, so ``directory`` is ``None`` whenever ``enabled`` is False.
-    """
+class RecordingStateChanged:
+    """Notification that game sample recording state or status changed."""
 
     enabled: bool
     directory: Path | None
+    status: str
 
 
 @dataclass(frozen=True)
 class PanelRebound:
-    """
-    Notification that a panel's widgets were built again for a new host.
-
-    Tk cannot move an existing widget to another parent, so a panel that changes
-    column or is floated has to be recreated. Controllers holding a reference to
-    the old widget use this to re-acquire it and repaint from the model.
-    """
+    """Notification that a panel's widgets were rebuilt for a new host."""
 
     panel: Panel
 
 
 @dataclass(frozen=True)
 class PanelClosed:
-    """Notification that the user closed the window of a floating panel."""
+    """Notification that the user closed a floating panel window."""
 
     panel: Panel
-
-
-@dataclass(frozen=True)
-class ModeChanged:
-    """Notification that the application switched between game and label mode."""
-
-    mode: AppMode

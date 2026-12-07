@@ -1,7 +1,6 @@
 import logging
 
 import ttkbootstrap as ttk
-from scored_lib.game.game_leg import GameLeg
 from scored_lib.game.player import Player
 
 from gui.events.event_channel import EventChannel
@@ -65,7 +64,7 @@ class DartGameController(BaseController):
             self.turn_overlay.show()
 
     def _on_dart_throw(self, event: DartThrowEvent) -> None:
-        if self._model.game is None:
+        if self._model.game_session.game is None:
             ttk.Messagebox.show_info(
                 message="Start a game before throwing darts.",
                 title="No Game Running",
@@ -75,7 +74,11 @@ class DartGameController(BaseController):
         if self._turn_pending:
             return
 
-        player, result, end_turn = self._model.game.add_throw(event.throw)
+        outcome = self._model.game_session.add_throw(event.throw)
+        if outcome is None:
+            return
+        player, result, end_turn = outcome
+        game = self._model.game_session.game
 
         bust_text = " (bust)" if result.bust else ""
         checkout_text = " (checkout)" if result.finished else ""
@@ -87,8 +90,8 @@ class DartGameController(BaseController):
         self._event_channel.emit(ThrowRecorded(player=player, result=result))
         self._event_channel.emit(GameStateChanged())
 
-        if self._model.game.is_finished:
-            winner = self._model.game.winner
+        if game is not None and game.is_finished:
+            winner = game.winner
             logging.info(f"{winner.name if winner else 'nobody'} won the game")
             self.turn_view.reset_throws()
             self._event_channel.emit(GameEnded())
@@ -105,16 +108,15 @@ class DartGameController(BaseController):
 
     def _on_turn_next(self) -> None:
         """Confirm the finished turn and advance to the next player."""
-        assert self._model.game is not None, "Turn next requested but no game is active"
-        if (
-            self._turn_pending is False
-        ):  # prevent accidental clicks when no turn is pending from focus issues
+        if not self._turn_pending:
+            return
+        next_player = self._model.game_session.next_player()
+        if next_player is None:
             return
         self._turn_pending = False
 
         self.turn_overlay.hide()
         self.turn_view.reset_throws()
-        next_player = self._model.game.next_player()
         logging.debug(f"Turn confirmed, next player is {next_player.name}")
         self._event_channel.emit(TurnChanged())
 
@@ -128,14 +130,15 @@ class DartGameController(BaseController):
 
     def _undo_throw(self) -> None:
         """Remove the most recent throw and refresh the UI."""
-        if self._model.game is None or self._model.game.is_finished:
+        game = self._model.game_session.game
+        if game is None or game.is_finished:
             return
 
         if self._turn_pending:
             self._turn_pending = False
             self.turn_overlay.hide()
 
-        removed = self._model.game.undo_last_throw()
+        removed = self._model.game_session.undo_last_throw()
 
         if removed is not None:
             logging.info(f"Removed last throw {removed.dart_throw.short_label}")
@@ -143,7 +146,7 @@ class DartGameController(BaseController):
             # removed throw, so this is the leg the sample belongs to.
             self._event_channel.emit(
                 ThrowRemoved(
-                    player=self._model.game.current_player,
+                    player=game.current_player,
                     dart_throw=removed.dart_throw,
                     round=removed.round,
                     throw=removed.throw,
@@ -153,10 +156,11 @@ class DartGameController(BaseController):
 
     def _refresh_current_turn(self) -> None:
         """Redraw the current player's registered throws into the turn view."""
-        if self._model.game is None:
+        game = self._model.game_session.game
+        if game is None:
             return
 
-        current_leg = self._model.game.current_leg
+        current_leg = game.current_leg
         self.turn_view.reset_throws()
         for idx, throw_result in enumerate(current_leg.current_turn_throws):
             self.turn_view.set_throw(idx + 1, str(throw_result.dart_throw.short_label))
@@ -171,7 +175,7 @@ class DartGameController(BaseController):
             logging.info("Players can only be added while playing a game")
             return
 
-        if self._model.game is not None:
+        if self._model.game_session.game is not None:
             ttk.Messagebox.show_info(
                 message="Cannot add players while a game is in progress.",
                 title="Add Player",
@@ -198,7 +202,7 @@ class DartGameController(BaseController):
             logging.info("Players can only be removed while playing a game")
             return
 
-        if self._model.game is not None:
+        if self._model.game_session.game is not None:
             ttk.Messagebox.show_info(
                 message="Cannot remove players while a game is in progress.",
                 title="Remove Player",
@@ -241,7 +245,7 @@ class DartGameController(BaseController):
             return
         starting_score, start_rule, finish_rule = settings
 
-        self._model.game = GameLeg(
+        self._model.game_session.start(
             players=tuple(self._model.players),
             starting_score=starting_score,
             start_rule=start_rule,

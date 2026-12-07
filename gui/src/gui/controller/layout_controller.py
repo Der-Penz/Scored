@@ -7,8 +7,9 @@ from collections.abc import Callable
 import ttkbootstrap as ttk
 
 from gui.events.event_channel import EventChannel
-from gui.events.event_types import ModeChanged, PanelClosed
-from gui.model.layout import Layout, Panel, Placement, load_layout, save_layout
+from gui.events.event_types import PanelClosed
+from gui.model.args import AppMode
+from gui.model.layout import Layout, Panel, Placement, save_layout
 from gui.model.model import AppModel
 from gui.protocols.controller import BaseController
 from gui.view.app_view import AppView
@@ -48,6 +49,8 @@ class LayoutController(BaseController):
     def bind_menu(self, menu: ttk.Menu) -> None:
         """Build the View menu, one submenu per panel."""
         for panel in Panel:
+            if self._model.mode is AppMode.GAME and panel is Panel.ANNOTATION:
+                continue
             var = tk.StringVar(value=self._view.layout.placement_of(panel).value)
             self._vars[panel] = var
 
@@ -63,7 +66,6 @@ class LayoutController(BaseController):
 
     def bind_components(self) -> None:
         self._event_channel.subscribe(PanelClosed, self._on_panel_closed)
-        self._event_channel.subscribe(ModeChanged, self._on_mode_changed)
 
     def start(self) -> None:
         """Sync the menu and the listeners with the layout already on screen."""
@@ -79,12 +81,6 @@ class LayoutController(BaseController):
     def _on_panel_closed(self, event: PanelClosed) -> None:
         """Hide a panel whose floating window the user closed."""
         self._commit(self._view.layout.with_placement(event.panel, Placement.HIDDEN))
-
-    def _on_mode_changed(self, event: ModeChanged) -> None:
-        """Show the layout that was persisted for the new mode."""
-        layout = load_layout(mode=event.mode)
-        self._view.apply_layout(layout)
-        self._sync(layout)
 
     # -- plumbing ---------------------------------------------------------
 

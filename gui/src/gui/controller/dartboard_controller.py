@@ -42,11 +42,11 @@ class DartboardController(BaseController):
         self._view.dartboard_view.clear()
 
     def on_game_state_changed(self, _: GameStateChanged) -> None:
-        if self._model.game is None:
+        if self._model.game_session.game is None:
             self.clear()
             return
 
-        self._darts = list(self._model.game.current_leg.current_turn_throws)
+        self._darts = list(self._model.game_session.game.current_leg.current_turn_throws)
         self._redraw_darts()
 
     def _redraw_darts(self) -> None:
@@ -68,7 +68,7 @@ class DartboardController(BaseController):
         )
 
     def _on_board_click(self, position: Position) -> None:
-        if self._model.game is None:
+        if self._model.game_session.game is None:
             return
 
         scoring_position = canvas_to_relative_position(position)
@@ -77,7 +77,9 @@ class DartboardController(BaseController):
         self._event_channel.emit(DartThrowEvent(throw=scored))
 
     def _apply_dart_drag(self, index: int, new_position: Position) -> None:
-        assert self._model.game is not None
+        game = self._model.game_session.game
+        if game is None:
+            return
 
         self._debounce_after_id = None
 
@@ -85,13 +87,15 @@ class DartboardController(BaseController):
         scored = score_dart_throw(scoring_position, PositionSource.MANUAL)
 
         previous = self._darts[index].dart_throw
-        result = self._model.game.current_leg.edit_current_throw(scored, throw=index + 1)
+        result = self._model.game_session.edit_current_throw(scored, throw=index + 1)
+        if result is None:
+            return
 
         logging.info(f"Edited throw: {previous} -> {scored}")
 
         self._event_channel.emit(
             ThrowEdited(
-                player=self._model.game.current_player,
+                player=game.current_player,
                 result=result,
                 previous=previous,
             )

@@ -1,12 +1,15 @@
 from __future__ import annotations
 
 import logging
+import queue
+import threading
 import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog
 
 import numpy as np
 import ttkbootstrap as ttk
+from scored_lib.annotation.sample_store import Sample, discover_samples
 
 import gui.events.event_types as events
 from gui.controller.annotation_editor import AnnotationEditor, key_targets_annotation
@@ -41,6 +44,12 @@ class LabelController(BaseController):
         self.editor = AnnotationEditor(allow_new_darts=True)
         self._current_image: np.ndarray | None = None
         self._keys_bound = False
+        self._scan_results: queue.Queue[
+            tuple[int, Path, list[Sample] | None, Exception | None, int]
+        ] = queue.Queue()
+        self._scan_generation = 0
+        self._scans_pending = 0
+        self._scan_after_id: str | None = None
 
     @property
     def annotation_view(self) -> AnnotationView:
@@ -76,7 +85,6 @@ class LabelController(BaseController):
 
     def start(self) -> None:
         self._event_channel.subscribe(events.PanelRebound, self._on_panel_rebound)
-        self._event_channel.subscribe(events.ModeChanged, self._on_mode_changed)
 
         if not self._active:
             return
@@ -120,15 +128,54 @@ class LabelController(BaseController):
         self.open(Path(directory))
 
     def open(self, directory: Path) -> None:
-        """Label the images below *directory*, replacing the current folder."""
+        """Discover images below *directory* without blocking the GUI thread."""
         self.save_if_dirty()
-        count = self.session.open(directory)
-        self._load_current()
-        self._refresh()
-        if count:
-            self.annotation_view.set_status(f"{count} images")
-        else:
-            self.annotation_view.set_status("No images found in this folder.")
+        self._scan_directory(directory, index=0)
+
+    def _scan_directory(self, directory: Path, index: int) -> None:
+        self._scan_generation += 1
+        generation = self._scan_generation
+        self._scans_pending += 1
+        self.annotation_view.set_status(f"Scanning {directory}…")
+
+        def scan() -> None:
+            try:
+                samples = discover_samples(directory)
+                error = None
+            except Exception as caught_error:
+                samples = None
+                error = caught_error
+            self._scan_results.put((generation, directory, samples, error, index))
+
+        threading.Thread(target=scan, daemon=True).start()
+        if self._scan_after_id is None:
+            self._scan_after_id = self._view.after(50, self._poll_scan_results)
+
+    def _poll_scan_results(self) -> None:
+        self._scan_after_id = None
+        while True:
+            try:
+                generation, directory, samples, error, index = self._scan_results.get_nowait()
+            except queue.Empty:
+                break
+            self._scans_pending -= 1
+            if generation != self._scan_generation:
+                continue
+            if error is not None:
+                logging.error(f"Could not read the image folder {directory}: {error}")
+                self.annotation_view.set_status(f"Could not read folder: {error}")
+                continue
+
+            samples = samples or []
+            self.session.set_samples(directory, samples, index)
+            self._load_current()
+            self._refresh()
+            self.annotation_view.set_status(
+                f"{len(samples)} images" if samples else "No images found in this folder."
+            )
+
+        if self._scans_pending:
+            self._scan_after_id = self._view.after(50, self._poll_scan_results)
 
     def reload(self) -> None:
         """Scan the current folder again, keeping the image that is on screen."""
@@ -140,11 +187,7 @@ class LabelController(BaseController):
             return
         position = self.session.index
         self.save_if_dirty()
-        self.session.open(directory)
-        self.session.index = min(position, max(len(self.session.samples) - 1, 0))
-        self._load_current()
-        self._refresh()
-        self.annotation_view.set_status(f"{len(self.session.samples)} images")
+        self._scan_directory(directory, index=position)
 
     def _step(self, offset: int) -> None:
         """Move to the previous or next image, saving the current one first."""
@@ -269,16 +312,3 @@ class LabelController(BaseController):
         if event.panel is Panel.ANNOTATION and self._active:
             self.bind_components()
             self._refresh()
-
-    def _on_mode_changed(self, event: events.ModeChanged) -> None:
-        if event.mode is AppMode.LABEL:
-            self.bind_components()
-            directory = self._model.config.label_dir
-            if not self.session.samples and directory is not None:
-                self.open(directory)
-                return
-            self._refresh()
-            return
-        self.save_if_dirty()
-        self.session.dirty = False
-        logging.debug(f"Left label mode with folder {self.session.directory}")

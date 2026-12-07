@@ -1,11 +1,8 @@
-from pathlib import Path
-
-import numpy as np
-from scored_lib.annotation.image_annotation import ImageAnnotation
-from scored_lib.game.game_leg import GameLeg
 from scored_lib.game.player import Player
 
 from gui.model.args import AppConfig, AppMode
+from gui.model.game_session import GameSession
+from gui.model.recording_session import RecordingSession
 
 
 class AppModel:
@@ -15,11 +12,8 @@ class AppModel:
         self.config = config
         self.mode: AppMode = config.app_mode
         self.players: list[Player] = []
-        self.game: GameLeg | None = None
-        self.annotations: list[tuple[ImageAnnotation, np.ndarray]] = []
-        self.data_dir: Path | None = config.data_dir
-
-    @property
-    def data_collection_enabled(self) -> bool:
-        """Whether captured frames and their labels are being collected."""
-        return self.data_dir is not None
+        self.game_session = GameSession()
+        self.recording_session = RecordingSession(
+            recording_directory=config.data_dir,
+            recording_enabled=config.data_dir is not None,
+        )

@@ -1,17 +1,20 @@
 import contextlib
+import ctypes
 import os
 import platform
 import subprocess
 import tkinter as tk
 from pathlib import Path
 
+import ttkbootstrap as ttk
+
 
 def center_dialog(window: tk.Toplevel, parent: tk.Misc) -> None:
     """Center *window* over *parent* on screen."""
-    # 1. Inform the Window Manager / Wayland compositor that this is a child dialog
-    window.transient(parent)
+    # Inform the Window Manager / Wayland compositor that this is a child dialog
+    window.transient(parent)  # type: ignore
 
-    # 2. Set window type hint for XWayland/Linux WMs
+    # Set window type hint for XWayland/Linux WMs
     with contextlib.suppress(tk.TclError):
         window.wm_attributes("-type", "dialog")
 
@@ -50,3 +53,31 @@ def open_in_file_manager(path: Path | str) -> None:
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
+
+
+def enable_full_dark_mode_windows(root: ttk.App) -> None:
+    """
+    Force dark title bar frame directly on the window handle
+
+    Parameters
+    ----------
+    root : ttk.App
+        The root window of the application.
+    """
+    try:
+        # Force Tkinter to fully initialize the window frame manager first
+        root.update_idletasks()
+
+        # With ttkbootstrap, the root winfo_id maps directly to the target window handle
+        hwnd = ctypes.windll.user32.GetParent(root.winfo_id())  # type: ignore
+        if not hwnd:
+            hwnd = root.winfo_id()
+
+        # DWMWA_USE_IMMERSIVE_DARK_MODE attribute code
+        # 20 is standard for Windows 11 / recent Win 10 builds
+        value = ctypes.c_int(1)
+        ctypes.windll.dwmapi.DwmSetWindowAttribute(  # type: ignore
+            hwnd, 20, ctypes.byref(value), ctypes.sizeof(value)
+        )
+    except Exception:
+        pass

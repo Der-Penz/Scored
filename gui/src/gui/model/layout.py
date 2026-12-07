@@ -197,7 +197,10 @@ def load_layout(mode: AppMode = AppMode.GAME, path: Path | None = None) -> Layou
         logging.warning(f"Could not read layout from {target}: {exc}")
         return default_layout(mode)
     try:
-        return Layout.from_json(raw)
+        layout = Layout.from_json(raw)
+        if mode is AppMode.GAME:
+            layout = layout.with_placement(Panel.ANNOTATION, Placement.HIDDEN)
+        return layout
     except (json.JSONDecodeError, TypeError, ValueError) as exc:
         logging.warning(f"Ignoring unusable layout in {target}: {exc}")
         return default_layout(mode)

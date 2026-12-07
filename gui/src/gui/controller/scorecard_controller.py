@@ -39,5 +39,5 @@ class ScorecardController(BaseController):
         self._scorecard_window = ScorecardView(
             master=self._view,
             players=self._model.players,
-            game=self._model.game,
+            game=self._model.game_session.game,
         )

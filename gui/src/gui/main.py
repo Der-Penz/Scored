@@ -7,6 +7,7 @@ from scored_lib.logging_setup import setup_logging
 from simple_parsing import ArgumentParser
 
 from gui.controller.app_controller import AppController
+from gui.helper import enable_full_dark_mode_windows
 from gui.model.args import AppConfig
 from gui.model.model import AppModel
 from gui.view.app_view import AppView
@@ -34,27 +35,9 @@ def main() -> None:
         theme=f"bootstrap-{'dark' if darkdetect.isDark() else 'light'}",
     )
     is_dark = darkdetect.isDark()
-    # Force dark title bar frame directly on the window handle
+
     if sys.platform.startswith("win") and is_dark:
-        import ctypes
-
-        try:
-            # Force Tkinter to fully initialize the window frame manager first
-            root.update_idletasks()
-
-            # With ttkbootstrap, the root winfo_id maps directly to the target window handle
-            hwnd = ctypes.windll.user32.GetParent(root.winfo_id())  # type: ignore
-            if not hwnd:
-                hwnd = root.winfo_id()
-
-            # DWMWA_USE_IMMERSIVE_DARK_MODE attribute code
-            # 20 is standard for Windows 11 / recent Win 10 builds
-            value = ctypes.c_int(1)
-            ctypes.windll.dwmapi.DwmSetWindowAttribute(  # type: ignore
-                hwnd, 20, ctypes.byref(value), ctypes.sizeof(value)
-            )
-        except Exception:
-            pass
+        enable_full_dark_mode_windows(root)
 
     view = AppView(root, args.config.app_mode)
 

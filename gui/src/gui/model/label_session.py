@@ -74,16 +74,21 @@ class LabelSession:
         int
             The number of samples that were found.
         """
-        self.directory = directory
         try:
-            self.samples = discover_samples(directory)
+            samples = discover_samples(directory)
         except OSError as error:
             logging.error(f"Could not read the image folder {directory}: {error}")
-            self.samples = []
-        self.index = 0
+            samples = []
+        self.set_samples(directory, samples)
+        return len(samples)
+
+    def set_samples(self, directory: Path, samples: list[Sample], index: int = 0) -> None:
+        """Replace the session contents with an already discovered sample list."""
+        self.directory = directory
+        self.samples = samples
+        self.index = min(index, max(len(samples) - 1, 0))
         self.dirty = False
-        logging.info(f"Labeling {len(self.samples)} samples from {directory}")
-        return len(self.samples)
+        logging.info(f"Labeling {len(samples)} samples from {directory}")
 
     def image(self) -> np.ndarray | None:
         """Load the frame of the sample on screen as an RGB array."""
