@@ -129,7 +129,8 @@ class LabelController(BaseController):
 
     def open(self, directory: Path) -> None:
         """Discover images below *directory* without blocking the GUI thread."""
-        self.save_if_dirty()
+        if not self.save_if_dirty():
+            return
         self._scan_directory(directory, index=0)
 
     def _scan_directory(self, directory: Path, index: int) -> None:
@@ -186,14 +187,16 @@ class LabelController(BaseController):
             self.annotation_view.set_status("No folder open.")
             return
         position = self.session.index
-        self.save_if_dirty()
+        if not self.save_if_dirty():
+            return
         self._scan_directory(directory, index=position)
 
     def _step(self, offset: int) -> None:
         """Move to the previous or next image, saving the current one first."""
         if not self._active:
             return
-        self.save_if_dirty()
+        if not self.save_if_dirty():
+            return
         if not self.session.step(offset):
             self.annotation_view.set_status("Last image." if offset > 0 else "First image.")
             return
@@ -252,10 +255,14 @@ class LabelController(BaseController):
             count = len(self.session.samples)
             view.set_banner(f"Labeling {count} images in {directory}", "success")
 
-    def save_if_dirty(self) -> None:
-        """Write the labels of the image on screen when they changed."""
-        if self.session.dirty:
-            self.session.save()
+    def save_if_dirty(self) -> bool:
+        """Write changed labels, returning False when a failed save blocks navigation."""
+        if not self.session.dirty or self.session.read_only:
+            return True
+        if self.session.save() is not None:
+            return True
+        self.annotation_view.set_status("Could not write the labels, see the log.")
+        return False
 
     def _save(self) -> None:
         """Write the labels of the image on screen."""
@@ -275,6 +282,9 @@ class LabelController(BaseController):
     def _on_point_placed(self, x: float, y: float) -> None:
         if not self._active:
             return
+        if self.session.read_only:
+            self.annotation_view.set_status("Read-only session, labels cannot be changed.")
+            return
         message = self.editor.place(x, y)
         if message is None:
             self.session.dirty = True
@@ -291,12 +301,18 @@ class LabelController(BaseController):
     def _on_point_moved(self, index: int, kind: str, x: float, y: float) -> None:
         if not self._active:
             return
+        if self.session.read_only:
+            self.annotation_view.set_status("Read-only session, labels cannot be changed.")
+            return
         self.editor.move(index, kind, x, y)
         self.session.dirty = True
         self._refresh()
 
     def _on_delete(self) -> None:
         if not self._active:
+            return
+        if self.session.read_only:
+            self.annotation_view.set_status("Read-only session, labels cannot be changed.")
             return
         changed = self.editor.draft_active or self.editor.selected_entry is not None
         self.editor.delete()
@@ -306,7 +322,7 @@ class LabelController(BaseController):
 
     def _select_dart(self, index: int) -> None:
         """Select the dart at *index* (0, 1 or 2) in the current image."""
-        self._on_point_selected(index, kind=None)
+        self._on_point_selected(index)
 
     def _on_panel_rebound(self, event: events.PanelRebound) -> None:
         if event.panel is Panel.ANNOTATION and self._active:

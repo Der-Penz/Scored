@@ -27,9 +27,11 @@ UPDATE_INTERVAL_MS = int((1 / 30) * 1000)  # Update interval for the UI in milli
 class SourceController(BaseController):
     def __init__(self, view: AppView, model: AppModel, event_channel: EventChannel):
         super().__init__(view, model, event_channel)
-        self._running = False
-        self._thread = None
+        self._thread: threading.Thread | None = None
+        self._stop_event: threading.Event | None = None
         self._current_source: ImageSource | None = None
+        self._source_start_pending = False
+        self._start_after_id: str | None = None
 
     def bind_menu(self, menu: ttk.Menu) -> None:
         for source, accel in SOURCES:
@@ -68,64 +70,90 @@ class SourceController(BaseController):
 
         self.set_source(source)
 
-    def set_source(self, source: ImageSource) -> None:
-        """
-        Stops the current stream and starts a new one with the given source.
-
-        Parameters
-        ----------
-        source : ImageSource
-            The initialized image source object to stream from.
-        """
+    def set_source(self, source: ImageSource | None) -> None:
+        """Stop the current stream and start *source* when it has shut down."""
         self.stop()
+        self._current_source = source
         if source is None:
             logging.info("No capture source selected")
-        else:
-            logging.info(f"Starting capture source {source.get_name()}")
-        self._current_source = source
-        self._thread = threading.Thread(target=self._update, daemon=True)
-        self._thread.start()
-
-    def stop(self) -> None:
-        """Stops the source and releases resources."""
-        self._running = False
-        if self._current_source is not None:
-            logging.info(f"Stopping capture source {self._current_source.get_name()}")
-            self._current_source.close()
-
-        if self._thread is not None and self._thread.is_alive():
-            self._thread.join(timeout=1.0)
-
-        self._thread = None
-
-    def _update(self) -> None:
-        """Reads frames continuously from the capture device."""
-
-        if self._current_source is None:
             return
 
-        self._current_source.open()
-        self._running = True
+        logging.info(f"Starting capture source {source.get_name()}")
+        self._source_start_pending = True
+        self._start_source_when_ready()
 
+    def stop(self) -> None:
+        """Request the active source to stop and release its resources."""
+        self._source_start_pending = False
+        source = self._current_source
+        self._current_source = None
+        if self._stop_event is not None:
+            self._stop_event.set()
+
+        if source is not None:
+            logging.info(f"Stopping capture source {source.get_name()}")
+            try:
+                source.close()
+            except Exception:
+                logging.exception(f"Could not close capture source {source}")
+
+        if self._thread is None or not self._thread.is_alive():
+            self._thread = None
+            self._stop_event = None
+
+    def _start_source_when_ready(self) -> None:
+        """Start the selected source after any previous capture thread exits."""
+        if not self._source_start_pending:
+            return
+        if self._thread is not None and self._thread.is_alive():
+            if self._start_after_id is None:
+                self._start_after_id = self._view.after(50, self._poll_source_start)
+            return
+
+        self._thread = None
+        self._stop_event = None
+        source = self._current_source
+        if source is None:
+            self._source_start_pending = False
+            return
+
+        self._source_start_pending = False
+        stop_event = threading.Event()
+        thread = threading.Thread(
+            target=self._update,
+            args=(source, stop_event),
+            daemon=True,
+        )
+        self._stop_event = stop_event
+        self._thread = thread
+        thread.start()
+
+    def _poll_source_start(self) -> None:
+        """Retry a pending source start after the previous thread has exited."""
+        self._start_after_id = None
+        self._start_source_when_ready()
+
+    def _update(self, source: ImageSource, stop_event: threading.Event) -> None:
+        """Read frames continuously from one capture source."""
         try:
-            while self._running:
-                frame = self._current_source.read_frame()
-
-                if frame is None or not self._running:
+            source.open()
+            while not stop_event.is_set():
+                frame = source.read_frame()
+                if frame is None or stop_event.is_set():
                     break
 
-                processed_frame = self._current_source.process_frame(frame)
+                processed_frame = source.process_frame(frame)
                 if processed_frame is not None:
                     self._event_channel.emit(FrameCapturedEvent(processed_frame))
                 else:
                     time.sleep(0.01)
         except Exception:
-            # Prevent background thread crash from corrupting state
-            logging.exception(f"Capture loop of {self._current_source} stopped unexpectedly")
+            logging.exception(f"Capture loop of {source} stopped unexpectedly")
         finally:
-            if self._current_source is not None:
-                self._current_source.close()
-            self._running = False
+            try:
+                source.close()
+            except Exception:
+                logging.exception(f"Could not close capture source {source}")
 
     def on_select_source(self, source_name: str) -> None:
         """

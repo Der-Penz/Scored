@@ -114,6 +114,7 @@ class AppController(BaseController):
         # start the main loop of the Tkinter application
         self._view.mainloop()
 
+        self.source_controller.stop()
         self.label_controller.save_if_dirty()
 
     def _apply_mode(self, mode: AppMode) -> None:
