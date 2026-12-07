@@ -41,10 +41,10 @@ class _Dock(ttk.Frame):
     """
     One column of the main window, stacking its panels vertically.
 
-    Panels share the height with ``pack`` rather than a nested panedwindow, so
-    showing or hiding one only has to pack it or forget it. Tk fixes a widget's
-    parent at creation, so moving one to the other column means rebuilding it
-    into that column.
+    Panels share the height in equal grid rows rather than a nested panedwindow,
+    so showing or hiding one only has to place it or forget it. Tk fixes a
+    widget's parent at creation, so moving one to the other column means
+    rebuilding it into that column.
     """
 
     def __init__(self, master: tk.Misc) -> None:
@@ -52,16 +52,19 @@ class _Dock(ttk.Frame):
         self._docked: tuple[Panel, ...] = ()
 
     def dock(self, panels: tuple[Panel, ...], widgets: list[tk.Misc]) -> None:
-        """Show *widgets* in this column, in the given top to bottom order."""
+        """Show *widgets* in this column, in equal-height rows."""
         self._docked = panels
-        for widget in widgets:
-            widget.pack_forget()  # type: ignore
-            widget.pack(fill="both", expand=True)  # type: ignore
+        for row, widget in enumerate(widgets):
+            self.grid_rowconfigure(row, weight=1, uniform="panels")
+            widget.grid(row=row, column=0, sticky="nsew")  # type: ignore
+        self.grid_columnconfigure(0, weight=1)
 
     def clear(self) -> None:
         """Take every panel out of this column without destroying it."""
+        for row in range(len(self._docked)):
+            self.grid_rowconfigure(row, weight=0, uniform="")
         for widget in self.children.values():
-            widget.pack_forget()
+            widget.grid_forget()
         self._docked = ()
 
     @property
