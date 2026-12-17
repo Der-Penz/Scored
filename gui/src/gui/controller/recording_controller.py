@@ -26,6 +26,7 @@ class RecordingController(BaseController):
         self._start_index: int | None = None
         self._stop_index: int | None = None
         self._status = ""
+        self._result_poll_id: str | None = None
 
     def bind_menu(self, menu: ttk.Menu) -> None:
         self._menu = menu
@@ -52,6 +53,7 @@ class RecordingController(BaseController):
         self._event_channel.subscribe(events.ThrowRemoved, self._on_throw_removed)
         self._event_channel.subscribe(events.GameEnded, self._on_game_ended)
         self._publish_state()
+        self._result_poll_id = self._view.after(100, self._poll_write_results)
 
     def _restore_control_panel(self) -> None:
         controls = self._view.game_view.recording_controls
@@ -130,8 +132,25 @@ class RecordingController(BaseController):
             logging.warning(status)
             self._status = status
         else:
-            self._status = f"Saved round {event.result.round}, throw {event.result.throw}"
+            self._status = f"Saving round {event.result.round}, throw {event.result.throw}"
         self._publish_state()
+
+    def _poll_write_results(self) -> None:
+        self._result_poll_id = None
+        for round_number, throw_number, error in self.recorder.poll_results():
+            if error:
+                self._status = error
+                logging.error(error)
+            else:
+                self._status = f"Saved round {round_number}, throw {throw_number}"
+            self._publish_state()
+        self._result_poll_id = self._view.after(100, self._poll_write_results)
+
+    def close(self) -> None:
+        if self._result_poll_id is not None:
+            self._view.after_cancel(self._result_poll_id)
+            self._result_poll_id = None
+        self.recorder.close()
 
     def _on_throw_edited(self, event: events.ThrowEdited) -> None:
         self.recorder.edit_throw(event)

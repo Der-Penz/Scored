@@ -185,8 +185,10 @@ def write_sample(
         The stored annotation together with the linked image path.
     """
     directory.mkdir(parents=True, exist_ok=True)
-    if image is not None:
-        cv2.imwrite(str(directory / IMAGE_FILE), cv2.cvtColor(image, cv2.COLOR_RGB2BGR))
+    if image is not None and not cv2.imwrite(
+        str(directory / IMAGE_FILE), cv2.cvtColor(image, cv2.COLOR_RGB2BGR)
+    ):
+        raise OSError(f"Could not write image to {directory / IMAGE_FILE}")
     (directory / ANNOTATION_JSON).write_text(annotation.to_json(), encoding="utf-8")
     return Sample(annotation, image_path_of(directory))
 

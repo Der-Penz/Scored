@@ -28,6 +28,7 @@ class CameraFeedController(BaseController):
     def __init__(self, view: AppView, model: AppModel, event_channel: EventChannel):
         super().__init__(view, model, event_channel)
         self._latest_frame = None
+        self._frame_changed = False
         self.capture_event_subscription = None
         self._active = False
         self._after_id: str | None = None
@@ -40,6 +41,7 @@ class CameraFeedController(BaseController):
 
     def _on_frame_captured(self, event: FrameCapturedEvent) -> None:
         self._latest_frame = event.frame
+        self._frame_changed = True
 
     def start(self) -> None:
         if self._active:
@@ -86,8 +88,9 @@ class CameraFeedController(BaseController):
     def _render_image(self) -> None:
         self._after_id = None
 
-        if self._latest_frame is not None:
+        if self._latest_frame is not None and self._frame_changed:
             self._view.source_view.display_image(Image.fromarray(self._latest_frame))
+            self._frame_changed = False
 
         if self._active:
             self._after_id = self._view.after(UPDATE_INTERVAL_MS, self._render_image)

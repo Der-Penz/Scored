@@ -116,6 +116,7 @@ class AppController(BaseController):
 
         self.source_controller.stop()
         self.label_controller.save_if_dirty()
+        self.recording_controller.close()
 
     def _apply_mode(self, mode: AppMode) -> None:
         """Show the menus that belong to *mode* and hide the others."""
