@@ -6,7 +6,7 @@ from tkinter import filedialog
 import ttkbootstrap as ttk
 
 from gui.events.event_channel import EventChannel
-from gui.events.event_types import FrameCapturedEvent
+from gui.events.event_types import CaptureEnded, FrameCapturedEvent
 from gui.model.args import AppMode
 from gui.model.model import AppModel
 from gui.protocols.controller import BaseController
@@ -150,6 +150,7 @@ class SourceController(BaseController):
         except Exception:
             logging.exception(f"Capture loop of {source} stopped unexpectedly")
         finally:
+            self._event_channel.emit(CaptureEnded())
             try:
                 source.close()
             except Exception:

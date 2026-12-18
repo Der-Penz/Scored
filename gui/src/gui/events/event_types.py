@@ -92,6 +92,11 @@ class FrameCapturedEvent:
 
 
 @dataclass(frozen=True)
+class CaptureEnded:
+    """Notification that the capture thread will deliver no more frames for this source."""
+
+
+@dataclass(frozen=True)
 class RecordingStateChanged:
     """Notification that game sample recording state or status changed."""
 

@@ -63,6 +63,7 @@ class AppController(BaseController):
 
         view_menu = self._create_menu("View")
         self.layout_controller.bind_menu(view_menu)
+        self.camera_feed_controller.bind_menu(view_menu)
 
         game_menu = self._create_menu("Game")
         self.dartgame_controller.bind_menu(game_menu)
@@ -115,6 +116,7 @@ class AppController(BaseController):
         self._view.mainloop()
 
         self.source_controller.stop()
+        self.camera_feed_controller.close()
         self.label_controller.save_if_dirty()
         self.recording_controller.close()
 
